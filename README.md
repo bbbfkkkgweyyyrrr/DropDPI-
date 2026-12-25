@@ -1,36 +1,27 @@
 # DropDPI
 
-Android network toolkit prototype built with Kotlin and Jetpack Compose.
+Android network toolkit built with Kotlin and Jetpack Compose.
 
-## Implemented in 0.1.0
+## Included in 0.2.0
 
-- Android Gradle project using Kotlin, Compose and Material 3.
-- Dark interface with a red accent and a custom vector app icon.
-- Three screens: Home, DNS profiles and Settings.
-- Built-in DNS-over-HTTPS resolver entries for Cloudflare, Google Public DNS and Quad9.
-- Add and remove custom HTTPS DNS profile entries.
-- Local profile persistence using Android SharedPreferences.
-- Internet permission declared in the manifest.
-- GitHub Actions workflow for a debug APK build.
+- Dark Compose interface with red accent.
+- Home, DNS, searchable network-catalog and Settings screens.
+- Built-in DNS-over-HTTPS profiles: Cloudflare, Google Public DNS, Quad9 Secure, Quad9 Unfiltered and Cloudflare Families.
+- Add/remove custom DoH profile entries with local persistence.
+- Imported upstream catalog files from https://github.com/mark3543634/Zapret-Android: list-general.txt, list-google.txt, list-exclude.txt, ipset-telegram.txt, ipset-all.txt and ipset-exclude.txt.
+- Search through catalog entries in the app.
+- Source attribution and update notes in docs/UPSTREAM-SOURCES.md.
 
-## Not implemented yet
+## Important: what these entries are
 
-- No VPN tunnel or traffic forwarding.
-- No DPI engine or packet processing.
-- No live DNS endpoint health check or latency measurement.
-- No server subscription importer.
-- No release APK has been built or device-tested yet.
+The imported files contain domain names and IP/CIDR ranges. They are NOT VPN servers, do not contain VPN credentials, and cannot create an internet exit node. DNS endpoints are also not VPN servers.
 
-DNS-over-HTTPS URLs are resolver endpoints, not VPN or proxy servers. A saved endpoint is not proof that it is reachable from a particular network. Only add endpoints you trust.
+The current app is a catalog and DNS-profile manager. It does NOT yet establish a VPN tunnel, forward packets, run a DPI engine, or verify that an endpoint is reachable. The app must not show a connected state until a real transport has been implemented and verified.
 
 ## Build
 
-Open the project in Android Studio with JDK 17 and Android SDK 35. Sync Gradle and run the app. The GitHub Actions workflow is in .github/workflows/android-ci.yml; its status must be checked in the Actions tab after the workflow runs.
+Open the project in Android Studio with JDK 17 and Android SDK 35. Sync Gradle and run the app. A debug APK build workflow is configured in GitHub Actions; check its run status before treating an APK as tested.
 
-## Research and licenses
+## Sources and licenses
 
-See docs/RESEARCH.md for project and documentation references. External source code has not been copied into this repository. Before reusing any third-party code, review its license and preserve required notices.
-
-## License
-
-See LICENSE.
+See docs/UPSTREAM-SOURCES.md. No third-party executable or application source code has been copied into this repository.
