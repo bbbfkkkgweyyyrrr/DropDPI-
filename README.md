@@ -1,22 +1,36 @@
 # DropDPI
 
-Android network toolkit built with Kotlin and Jetpack Compose.
+Android network toolkit prototype built with Kotlin and Jetpack Compose.
 
-## Current status
-The initial Android project includes:
-- Home dashboard, profiles, server list and settings screens
-- Custom vector launcher icon
-- Built-in catalog of provider-documented DNS-over-HTTPS resolvers (Cloudflare, Google Public DNS, Quad9 and Cloudflare Families)
-- Manual server entry and removal
-- GitHub Actions workflow for a Gradle debug build
+## Implemented in 0.1.0
 
-**Important:** this is still an early prototype. The Start button is a UI demonstration. There is no VPN tunnel, DPI engine, live resolver health check, or persistent profile storage yet. DNS entries are official public resolver endpoints, not VPN/proxy servers, and their availability is not guaranteed from every network.
+- Android Gradle project using Kotlin, Compose and Material 3.
+- Dark interface with a red accent and a custom vector app icon.
+- Three screens: Home, DNS profiles and Settings.
+- Built-in DNS-over-HTTPS resolver entries for Cloudflare, Google Public DNS and Quad9.
+- Add and remove custom HTTPS DNS profile entries.
+- Local profile persistence using Android SharedPreferences.
+- Internet permission declared in the manifest.
+- GitHub Actions workflow for a debug APK build.
+
+## Not implemented yet
+
+- No VPN tunnel or traffic forwarding.
+- No DPI engine or packet processing.
+- No live DNS endpoint health check or latency measurement.
+- No server subscription importer.
+- No release APK has been built or device-tested yet.
+
+DNS-over-HTTPS URLs are resolver endpoints, not VPN or proxy servers. A saved endpoint is not proof that it is reachable from a particular network. Only add endpoints you trust.
 
 ## Build
-Open this project in Android Studio with JDK 17 and Android SDK 35, then run the app configuration. CI is configured in `.github/workflows/android-ci.yml`; check the Actions tab for the result of the first run.
+
+Open the project in Android Studio with JDK 17 and Android SDK 35. Sync Gradle and run the app. The GitHub Actions workflow is in .github/workflows/android-ci.yml; its status must be checked in the Actions tab after the workflow runs.
 
 ## Research and licenses
-Architecture references and provider documentation are listed in [docs/RESEARCH.md](docs/RESEARCH.md). External projects are references only; their code has not been copied into this repository. Check each project's license before any future reuse.
+
+See docs/RESEARCH.md for project and documentation references. External source code has not been copied into this repository. Before reusing any third-party code, review its license and preserve required notices.
 
 ## License
-The original DropDPI UI prototype is provided under the MIT License. Third-party components retain their own licenses.
+
+See LICENSE.
