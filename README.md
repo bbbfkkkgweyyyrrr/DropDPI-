@@ -2,7 +2,7 @@
 
 Android network toolkit built with Kotlin and Jetpack Compose.
 
-## Included in 0.2.0
+## Included in 0.3.0
 
 - Dark Compose interface with red accent.
 - Home, DNS, searchable network-catalog and Settings screens.
