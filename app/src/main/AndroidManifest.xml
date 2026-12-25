@@ -1,7 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:allowBackup="true" android:label="DropDPI"
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:allowBackup="false" android:label="DropDPI"
         android:icon="@drawable/ic_dropdpi" android:roundIcon="@drawable/ic_dropdpi"
-        android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
+        android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar"
+        android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
