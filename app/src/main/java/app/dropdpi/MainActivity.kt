@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.dropdpi.data.ResolverCatalog
 
 private val Bg = Color(0xFF0D0E12)
 private val Panel = Color(0xFF181A21)
@@ -40,10 +41,11 @@ private fun DropDpiApp() {
     var running by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     val servers = remember {
-        mutableStateListOf(
-            ServerProfile("Локальный профиль", "127.0.0.1", "1080", "SOCKS5"),
-            ServerProfile("Cloudflare DNS", "1.1.1.1", "53", "DNS")
-        )
+        mutableStateListOf<ServerProfile>().apply {
+            ResolverCatalog.presets.forEach { preset ->
+                add(ServerProfile(preset.title, preset.endpoint, "443", preset.protocol))
+            }
+        }
     }
     MaterialTheme(colorScheme = darkColorScheme(background = Bg, surface = Panel, primary = Accent, onBackground = Color.White, onSurface = Color.White)) {
         Scaffold(containerColor = Bg, bottomBar = {
@@ -180,7 +182,7 @@ private fun ServersScreen(servers: List<ServerProfile>, onAdd: () -> Unit, onDel
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(server.name, fontWeight = FontWeight.SemiBold)
-                        Text("${server.host}:${server.port} · ${server.type}", color = Muted, fontSize = 11.sp)
+                        Text((if (server.host.startsWith("https://")) server.host else "${server.host}:${server.port}") + " · ${server.type}", color = Muted, fontSize = 11.sp)
                     }
                     IconButton(onClick = { onDelete(server) }) { Icon(Icons.Default.DeleteOutline, null, tint = Muted) }
                 }
