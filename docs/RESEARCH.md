@@ -2,7 +2,7 @@
 
 ## Public DNS presets
 
-The app's resolver catalog contains provider-documented DNS-over-HTTPS endpoints:
+The resolver catalog contains provider-documented DNS-over-HTTPS endpoints:
 - Cloudflare: https://cloudflare-dns.com/dns-query
 - Google Public DNS: https://dns.google/dns-query
 - Quad9 Secure: https://dns.quad9.net/dns-query
@@ -19,17 +19,29 @@ Provider documentation:
 ## Android architecture references
 
 - Android VpnService API: https://developer.android.com/reference/android/net/VpnService
+- ByeDPIAndroid (GPL-3.0): https://github.com/dovecoteescapee/ByeDPIAndroid
 - LibreXrayVPN (GPL-3.0-or-later): https://github.com/Ko4Learner/LibreXrayVPN
-- OpenGateVPN (GPL-3): https://github.com/IyedAmiri/OpenGateVPN
+- WG Tunnel Android (MIT): https://github.com/wgtunnel/android
 
-Review licenses before copying or adapting source. GPL components impose source and redistribution obligations on derivative works. Keep third-party code and notices separate from DropDPI's original code.
+These projects are architecture and learning references only. Their source has not been copied into DropDPI. Review each repository's current LICENSE and NOTICE files before reusing code. GPL components impose source and redistribution obligations on derivative works. Keep third-party code and notices separate from DropDPI's original code.
 
-## Planned implementation
+## Current implementation
 
-1. Persist user profiles and resolver selection using DataStore.
-2. Add a resolver health check using a DNS query over the selected protocol, with measured latency and clear timeout/error states.
-3. Add import/export for user-provided profiles with validation and redaction of secrets in logs.
-4. Implement VPN lifecycle only after selecting and integrating a maintained, correctly licensed network core.
-5. Add instrumentation tests and a reproducible CI build.
+- Kotlin + Jetpack Compose application shell.
+- Home, DNS profiles and settings screens.
+- Built-in resolver entries for Cloudflare, Google Public DNS and Quad9.
+- Add/remove user DNS profiles.
+- Local persistence through SharedPreferences.
+- Custom vector icon and Android Internet permission.
+- GitHub Actions workflow for debug APK assembly.
+
+## Remaining work
+
+1. Add a real DNS-over-HTTPS query test, with latency, timeout and TLS error states. A plain HTTP response check must not be presented as a successful DNS resolution.
+2. Add profile import/export with strict URL validation and secret redaction.
+3. Add UI tests and repository tests for profile persistence.
+4. Choose a maintained network core and verify its license, ABI support and Android compatibility before integrating it.
+5. Implement and test VPN lifecycle, routing, foreground notification and recovery around that selected core.
+6. Build and install debug APKs on physical Android devices and verify battery, reconnect and DNS behavior.
 
 No third-party public proxy credentials or anonymous relay list is bundled. Public relay operators can observe metadata and may be untrustworthy.
