@@ -3,19 +3,24 @@ package app.dropdpi
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -23,20 +28,22 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val Accent = Color(0xFFFF3545)
-private val Bg = Color(0xFF101014)
-private val Panel = Color(0xFF1B1B22)
+private val Red = Color(0xFFFF3B50)
+private val BgDark = Color(0xFF090A0E)
+private val BgLight = Color(0xFFF2F3F7)
+private val PanelDark = Color(0xFF171920)
+private val PanelLight = Color.White
 
 data class DnsProfile(val name: String, val endpoint: String, val note: String)
 private data class CatalogFile(val title: String, val asset: String, val description: String)
 
 private val catalogFiles = listOf(
-    CatalogFile("Основной список", "lists/list-general.txt", "Домены сервисов из upstream-каталога"),
+    CatalogFile("Основной список", "lists/list-general.txt", "Домены сервисов"),
     CatalogFile("YouTube / Google", "lists/list-google.txt", "Домены видеосервисов и Google"),
-    CatalogFile("Исключения доменов", "lists/list-exclude.txt", "Домены, отмеченные источником как исключения"),
+    CatalogFile("Исключения доменов", "lists/list-exclude.txt", "Домены-исключения"),
     CatalogFile("Telegram IP", "lists/ipset-telegram.txt", "IP-подсети Telegram"),
-    CatalogFile("Все IP-наборы", "lists/ipset-all.txt", "Большой общий список IP/CIDR из источника"),
-    CatalogFile("Исключения IP", "lists/ipset-exclude.txt", "Локальные и специальные диапазоны")
+    CatalogFile("Все IP-наборы", "lists/ipset-all.txt", "Общий список IP/CIDR"),
+    CatalogFile("Исключения IP", "lists/ipset-exclude.txt", "Специальные диапазоны")
 )
 
 class MainActivity : ComponentActivity() {
@@ -48,119 +55,204 @@ class MainActivity : ComponentActivity() {
                 val raw = prefs.getString("profiles", null)
                 if (raw == null) defaults() else runCatching {
                     val a = JSONArray(raw)
-                    (0 until a.length()).map { i -> a.getJSONObject(i).let {
-                        DnsProfile(it.getString("name"), it.getString("endpoint"), it.optString("note"))
-                    } }
+                    (0 until a.length()).map { i ->
+                        a.getJSONObject(i).let { DnsProfile(it.getString("name"), it.getString("endpoint"), it.optString("note")) }
+                    }
                 }.getOrElse { defaults() }
             }
             var profiles by remember { mutableStateOf(initial) }
+            var selectedDns by remember { mutableIntStateOf(prefs.getInt("selected_dns", 0).coerceIn(0, (initial.size - 1).coerceAtLeast(0))) }
             var tab by remember { mutableIntStateOf(0) }
+            var dark by remember { mutableStateOf(prefs.getBoolean("dark_mode", true)) }
+            var accentIndex by remember { mutableIntStateOf(prefs.getInt("accent", 0).coerceIn(0, 3)) }
             var addDialog by remember { mutableStateOf(false) }
+            var connectDialog by remember { mutableStateOf(false) }
             var newName by remember { mutableStateOf("") }
             var newUrl by remember { mutableStateOf("") }
             var catalogIndex by remember { mutableIntStateOf(0) }
-            var catalogQuery by remember { mutableStateOf("") }
+            var query by remember { mutableStateOf("") }
 
-            fun save(list: List<DnsProfile>) {
-                val a = JSONArray()
-                list.forEach { a.put(JSONObject().put("name", it.name).put("endpoint", it.endpoint).put("note", it.note)) }
-                prefs.edit().putString("profiles", a.toString()).apply()
+            val accents = listOf(Red, Color(0xFF548BFF), Color(0xFF31BE87), Color(0xFFA879FF))
+            val accent = accents[accentIndex]
+            val bg = if (dark) BgDark else BgLight
+            val panel = if (dark) PanelDark else PanelLight
+            val fg = if (dark) Color.White else Color(0xFF171923)
+            val muted = if (dark) Color(0xFF9A9EAA) else Color(0xFF686D79)
+
+            fun saveProfiles(list: List<DnsProfile>) {
+                val json = JSONArray()
+                list.forEach { json.put(JSONObject().put("name", it.name).put("endpoint", it.endpoint).put("note", it.note)) }
                 profiles = list
+                selectedDns = if (list.isEmpty()) 0 else selectedDns.coerceIn(0, list.lastIndex)
+                prefs.edit().putString("profiles", json.toString()).putInt("selected_dns", selectedDns).apply()
             }
 
-            val catalogLines = remember(catalogIndex) {
+            val lines = remember(catalogIndex) {
                 runCatching {
-                    assets.open(catalogFiles[catalogIndex].asset).bufferedReader().useLines { lines ->
-                        lines.filter { it.isNotBlank() }.toList()
-                    }
+                    assets.open(catalogFiles[catalogIndex].asset).bufferedReader().useLines { it.filter(String::isNotBlank).toList() }
                 }.getOrDefault(emptyList())
             }
-            val visibleLines = remember(catalogLines, catalogQuery) {
-                if (catalogQuery.isBlank()) catalogLines
-                else catalogLines.filter { it.contains(catalogQuery.trim(), ignoreCase = true) }
+            val shown = remember(lines, query) {
+                if (query.isBlank()) lines else lines.filter { it.contains(query.trim(), true) }
             }
 
-            MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Panel)) {
-                Scaffold(containerColor = Bg, bottomBar = {
-                    NavigationBar(containerColor = Panel) {
-                        listOf("Главная", "DNS", "Списки", "Настройки").forEachIndexed { i, label ->
-                            NavigationBarItem(selected = tab == i, onClick = { tab = i },
-                                icon = { Text(listOf("●", "◈", "≡", "⚙")[i]) }, label = { Text(label) })
+            MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = accent, background = bg, surface = panel)
+                else lightColorScheme(primary = accent, background = bg, surface = panel)) {
+                Scaffold(
+                    containerColor = bg,
+                    bottomBar = {
+                        NavigationBar(containerColor = panel) {
+                            listOf("Главная", "DNS", "Списки", "Настройки").forEachIndexed { index, name ->
+                                NavigationBarItem(
+                                    selected = tab == index,
+                                    onClick = { tab = index },
+                                    icon = { Text(listOf("⌂", "◈", "≡", "⚙")[index], fontSize = 20.sp) },
+                                    label = { Text(name, fontSize = 11.sp) },
+                                    colors = NavigationBarItemDefaults.colors(selectedIconColor = accent, selectedTextColor = accent,
+                                        indicatorColor = accent.copy(alpha = 0.14f), unselectedIconColor = muted, unselectedTextColor = muted)
+                                )
+                            }
+                        }
+                    },
+                    floatingActionButton = {
+                        if (tab == 1) FloatingActionButton(onClick = { addDialog = true }, containerColor = accent) {
+                            Icon(Icons.Default.Add, contentDescription = "Добавить DNS")
                         }
                     }
-                }, floatingActionButton = {
-                    if (tab == 1) FloatingActionButton(onClick = { addDialog = true }, containerColor = Accent) {
-                        Icon(Icons.Default.Add, contentDescription = "Добавить")
-                    }
-                }) { padding ->
-                    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp, vertical = 16.dp)) {
-                        Text("DROPDPI", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                        Spacer(Modifier.height(16.dp))
+                ) { padding ->
+                    Column(Modifier.fillMaxSize().padding(padding)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column {
+                                Text("DROP DPI", color = fg, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                                Text("NETWORK CONTROL", color = muted, fontSize = 9.sp, letterSpacing = 2.sp)
+                            }
+                            Text("BETA 0.3", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clip(CircleShape).background(accent.copy(alpha = 0.13f)).padding(horizontal = 12.dp, vertical = 7.dp))
+                        }
                         when (tab) {
-                            0 -> {
-                                Text("Сеть под контролем", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(16.dp))
-                                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
-                                    Column(Modifier.padding(20.dp)) {
-                                        Text("СОСТОЯНИЕ", color = Color.LightGray, fontSize = 11.sp)
-                                        Text("Не подключено", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                        Text("Каталоги импортированы. VPN-туннель и обработчик трафика ещё не подключены.", color = Color.LightGray)
-                                    }
-                                }
+                            0 -> Column(Modifier.fillMaxSize().padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Spacer(Modifier.height(8.dp))
+                                Text("ТВОЁ ПОДКЛЮЧЕНИЕ", color = muted, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(18.dp))
-                                Text("DNS-профили", color = Color.White, fontWeight = FontWeight.Bold)
-                                profiles.take(3).forEach { ProfileCard(it, null) }
-                                Spacer(Modifier.height(14.dp))
-                                Text("Импортировано списков: ${catalogFiles.size}", color = Color.LightGray)
-                            }
-                            1 -> {
-                                Text("DNS-профили", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                                Text("DNS-резолверы, не VPN-серверы", color = Color.LightGray)
-                                Spacer(Modifier.height(12.dp))
-                                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    items(profiles) { p -> ProfileCard(p) { save(profiles.filterNot { it == p }) } }
-                                }
-                            }
-                            2 -> {
-                                Text("Сетевые списки", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                                Text("Импортированные каталоги из Zapret-Android", color = Color.LightGray, fontSize = 12.sp)
-                                Spacer(Modifier.height(10.dp))
-                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    catalogFiles.forEachIndexed { index, item ->
-                                        FilterChip(selected = catalogIndex == index, onClick = {
-                                            catalogIndex = index
-                                            catalogQuery = ""
-                                        }, label = { Text(item.title) })
+                                Box(Modifier.size(244.dp).clip(CircleShape).background(
+                                    Brush.radialGradient(listOf(accent.copy(alpha = 0.28f), accent.copy(alpha = 0.07f), Color.Transparent))),
+                                    contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(188.dp).clip(CircleShape).background(Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.72f)))),
+                                        contentAlignment = Alignment.Center) {
+                                        IconButton(onClick = { connectDialog = true }, modifier = Modifier.size(158.dp)
+                                            .clip(CircleShape).background(Color.White.copy(alpha = 0.13f))) {
+                                            Icon(Icons.Default.PowerSettingsNew, contentDescription = "Подключиться",
+                                                tint = Color.White, modifier = Modifier.size(78.dp))
+                                        }
                                     }
                                 }
-                                Text(catalogFiles[catalogIndex].description, color = Color.LightGray, fontSize = 12.sp)
-                                OutlinedTextField(
-                                    value = catalogQuery,
-                                    onValueChange = { catalogQuery = it },
-                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                    singleLine = true,
-                                    label = { Text("Поиск по списку") }
-                                )
-                                Text("${visibleLines.size} / ${catalogLines.size} записей", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
-                                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(visibleLines) { line ->
-                                        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                            Text(line, color = Color.White, modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), fontSize = 13.sp)
+                                Spacer(Modifier.height(12.dp))
+                                Text("НЕ ПОДКЛЮЧЕНО", color = fg, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                                Text("Нажми кнопку, чтобы узнать статус движка", color = muted, fontSize = 12.sp)
+                                Spacer(Modifier.height(22.dp))
+                                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
+                                    Column(Modifier.padding(17.dp)) {
+                                        Text("ТЕКУЩИЙ DNS-ПРОФИЛЬ", color = muted, fontSize = 10.sp, letterSpacing = 1.4.sp)
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(profiles.getOrNull(selectedDns)?.name ?: "DNS не выбран", color = fg, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                        Text(profiles.getOrNull(selectedDns)?.endpoint ?: "Добавь профиль во вкладке DNS", color = muted, fontSize = 11.sp)
+                                        Spacer(Modifier.height(12.dp))
+                                        HorizontalDivider(color = muted.copy(alpha = 0.2f))
+                                        Spacer(Modifier.height(10.dp))
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("VPN-движок", color = muted, fontSize = 12.sp)
+                                            Text("Не подключён", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Text("DNS и списки не являются VPN-серверами.", color = muted, fontSize = 11.sp)
+                            }
+                            1 -> Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+                                Text("DNS-профили", color = fg, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                                Text("Выбери активный DNS-резолвер", color = muted, fontSize = 12.sp)
+                                Spacer(Modifier.height(14.dp))
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    items(profiles) { profile ->
+                                        val index = profiles.indexOf(profile)
+                                        Card(onClick = {
+                                            selectedDns = index
+                                            prefs.edit().putInt("selected_dns", index).apply()
+                                        }, modifier = Modifier.fillMaxWidth(),
+                                            colors = CardDefaults.cardColors(containerColor = panel),
+                                            shape = RoundedCornerShape(18.dp),
+                                            border = if (selectedDns == index) androidx.compose.foundation.BorderStroke(1.dp, accent) else null) {
+                                            Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(profile.name, color = fg, fontWeight = FontWeight.Bold)
+                                                    Text(profile.endpoint, color = muted, fontSize = 11.sp)
+                                                    Text(profile.note, color = muted, fontSize = 10.sp)
+                                                }
+                                                if (selectedDns == index) Text("ВЫБРАН", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                IconButton(onClick = { saveProfiles(profiles.filterNot { it == profile }) }) {
+                                                    Icon(Icons.Default.Delete, contentDescription = "Удалить", tint = accent)
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
-                            else -> {
-                                Text("Настройки", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                                listOf(
-                                    "Тема: тёмная",
-                                    "Автозапуск: выключен",
-                                    "Каталоги: встроенные, обновление вручную",
-                                    "Версия: 0.2.0",
-                                    "VPN-движок: ещё не подключён"
-                                ).forEach {
-                                    Card(Modifier.fillMaxWidth().padding(top = 10.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
-                                        Text(it, Modifier.padding(16.dp), color = Color.White)
+                            2 -> Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+                                Text("Сетевые списки", color = fg, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                                Text("Импортированные каталоги", color = muted, fontSize = 12.sp)
+                                Spacer(Modifier.height(10.dp))
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    catalogFiles.forEachIndexed { index, item ->
+                                        FilterChip(selected = catalogIndex == index, onClick = { catalogIndex = index; query = "" }, label = { Text(item.title) })
+                                    }
+                                }
+                                Text(catalogFiles[catalogIndex].description, color = muted, fontSize = 12.sp)
+                                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                                    singleLine = true, label = { Text("Поиск по списку") })
+                                Text(shown.size.toString() + " / " + lines.size + " записей", color = muted, fontSize = 12.sp,
+                                    modifier = Modifier.padding(vertical = 8.dp))
+                                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(shown) { entry ->
+                                        Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(10.dp)) {
+                                            Text(entry, color = fg, modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), fontSize = 13.sp)
+                                        }
+                                    }
+                                }
+                            }
+                            else -> Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+                                Text("Настройки", color = fg, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                                Text("Персонализация приложения", color = muted, fontSize = 12.sp)
+                                Spacer(Modifier.height(18.dp))
+                                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(20.dp)) {
+                                    Column(Modifier.padding(17.dp)) {
+                                        Text("ТЕМА", color = muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                                        Spacer(Modifier.height(10.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            FilterChip(selected = dark, onClick = { dark = true; prefs.edit().putBoolean("dark_mode", true).apply() }, label = { Text("Тёмная") })
+                                            FilterChip(selected = !dark, onClick = { dark = false; prefs.edit().putBoolean("dark_mode", false).apply() }, label = { Text("Светлая") })
+                                        }
+                                        Spacer(Modifier.height(18.dp))
+                                        Text("АКЦЕНТНЫЙ ЦВЕТ", color = muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                                        Spacer(Modifier.height(12.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                            accents.forEachIndexed { index, color ->
+                                                Surface(onClick = { accentIndex = index; prefs.edit().putInt("accent", index).apply() },
+                                                    modifier = Modifier.size(38.dp), shape = CircleShape, color = color,
+                                                    border = if (accentIndex == index) androidx.compose.foundation.BorderStroke(3.dp, fg) else null) {}
+                                            }
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(20.dp)) {
+                                    Column(Modifier.padding(17.dp)) {
+                                        Text("СОСТОЯНИЕ ПРОЕКТА", color = muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                                        Spacer(Modifier.height(12.dp))
+                                        InfoLine("Версия", "0.3.0", fg, muted)
+                                        InfoLine("Сетевые каталоги", catalogFiles.size.toString(), fg, muted)
+                                        InfoLine("VPN-движок", "Не подключён", fg, accent)
+                                        InfoLine("Реальное подключение", "Недоступно", fg, accent)
                                     }
                                 }
                             }
@@ -168,34 +260,41 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            if (addDialog) AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Новый DNS-профиль") }, text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(newName, { newName = it }, label = { Text("Название") }, singleLine = true)
-                    OutlinedTextField(newUrl, { newUrl = it }, label = { Text("HTTPS endpoint") }, singleLine = true)
-                }
-            }, confirmButton = { TextButton(onClick = {
-                if (newName.isNotBlank() && newUrl.startsWith("https://")) {
-                    save(profiles + DnsProfile(newName.trim(), newUrl.trim(), "Пользовательский профиль"))
-                    newName = ""; newUrl = ""; addDialog = false
-                }
-            }) { Text("Сохранить") } }, dismissButton = { TextButton(onClick = { addDialog = false }) { Text("Отмена") } })
+
+            if (connectDialog) AlertDialog(
+                onDismissRequest = { connectDialog = false },
+                title = { Text("Движок ещё не подключён") },
+                text = { Text("В DropDPI пока нет VPN-сервиса и сетевого движка. DNS-профиль и списки не заменяют VPN-сервер. Поэтому приложение не может установить соединение. Следующий этап — добавить совместимый движок и проверенный серверный профиль.") },
+                confirmButton = { TextButton(onClick = { connectDialog = false }) { Text("Понятно") } }
+            )
+            if (addDialog) AlertDialog(
+                onDismissRequest = { addDialog = false },
+                title = { Text("Новый DNS-профиль") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(newName, { newName = it }, label = { Text("Название") }, singleLine = true)
+                        OutlinedTextField(newUrl, { newUrl = it }, label = { Text("HTTPS endpoint") }, singleLine = true)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (newName.isNotBlank() && newUrl.startsWith("https://")) {
+                            saveProfiles(profiles + DnsProfile(newName.trim(), newUrl.trim(), "Пользовательский DNS"))
+                            newName = ""; newUrl = ""; addDialog = false
+                        }
+                    }) { Text("Сохранить") }
+                },
+                dismissButton = { TextButton(onClick = { addDialog = false }) { Text("Отмена") } }
+            )
         }
     }
 }
 
 @Composable
-private fun ProfileCard(profile: DnsProfile, onDelete: (() -> Unit)?) {
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(profile.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text(profile.endpoint, color = Color.LightGray, fontSize = 12.sp)
-                Text(profile.note, color = Color.Gray, fontSize = 11.sp)
-            }
-            if (onDelete != null) IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "Удалить", tint = Accent)
-            }
-        }
+private fun InfoLine(label: String, value: String, foreground: Color, valueColor: Color) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = foreground, fontSize = 13.sp)
+        Text(value, color = valueColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
