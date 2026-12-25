@@ -2,9 +2,10 @@
 
 Android network toolkit built with Kotlin and Jetpack Compose.
 
-## Included in 0.3.0
+## Included in 0.4.0
 
-- Dark Compose interface with red accent.
+- Material 3-inspired expressive interface with large rounded cards, Material navigation icons, dynamic Android wallpaper colors, and configurable accent color.
+- Dark/light theme selection and saved appearance preferences.
 - Home, DNS, searchable network-catalog and Settings screens.
 - Built-in DNS-over-HTTPS profiles: Cloudflare, Google Public DNS, Quad9 Secure, Quad9 Unfiltered and Cloudflare Families.
 - Add/remove custom DoH profile entries with local persistence.
