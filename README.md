@@ -1,28 +1,24 @@
 # DropDPI
 
-Android network toolkit built with Kotlin and Jetpack Compose.
+Android application built with Kotlin and Jetpack Compose. The interface direction is inspired by the navigation, status cards and settings presentation of CherretGit/zaprett-app, while keeping DropDPI's own implementation.
 
-## Included in 0.4.0
+## Version 0.5.0
 
-- Material 3-inspired expressive interface with large rounded cards, Material navigation icons, dynamic Android wallpaper colors, and configurable accent color.
-- Dark/light theme selection and saved appearance preferences.
-- Home, DNS, searchable network-catalog and Settings screens.
-- Built-in DNS-over-HTTPS profiles: Cloudflare, Google Public DNS, Quad9 Secure, Quad9 Unfiltered and Cloudflare Families.
-- Add/remove custom DoH profile entries with local persistence.
-- Imported upstream catalog files from https://github.com/mark3543634/Zapret-Android: list-general.txt, list-google.txt, list-exclude.txt, ipset-telegram.txt, ipset-all.txt and ipset-exclude.txt.
-- Search through catalog entries in the app.
-- Source attribution and update notes in docs/UPSTREAM-SOURCES.md.
+- Reworked navigation: Home, VPN configuration import, event log and Settings.
+- Zaprett-inspired dark, card-based interface with large service status, compact bottom navigation and settings sections.
+- Dark/light theme, Android dynamic colors and four saved accent colors.
+- Import and persist a local configuration file through Android's Storage Access Framework.
+- Removed the previously imported domain/IP catalogs and the DNS preset/catalog UI. These are not VPN servers and were not part of a working tunnel implementation.
+- The app reports that no VPN engine is installed; it does not pretend that importing a file starts a tunnel.
 
-## Important: what these entries are
+## Current limitations
 
-The imported files contain domain names and IP/CIDR ranges. They are NOT VPN servers, do not contain VPN credentials, and cannot create an internet exit node. DNS endpoints are also not VPN servers.
-
-The current app is a catalog and DNS-profile manager. It does NOT yet establish a VPN tunnel, forward packets, run a DPI engine, or verify that an endpoint is reachable. The app must not show a connected state until a real transport has been implemented and verified.
+This version is an application shell and local configuration picker. It does not create a VPN tunnel, process network traffic, or verify a remote connection. A compatible and separately audited VPN transport must be integrated before a real connection can be offered. No connection is reported as successful until a transport and device-level test exist.
 
 ## Build
 
-Open the project in Android Studio with JDK 17 and Android SDK 35. Sync Gradle and run the app. A debug APK build workflow is configured in GitHub Actions; check its run status before treating an APK as tested.
+Open in Android Studio with JDK 17 and Android SDK 35. GitHub Actions runs the Android debug APK build for pushes and pull requests to main.
 
-## Sources and licenses
+## Third-party reference
 
-See docs/UPSTREAM-SOURCES.md. No third-party executable or application source code has been copied into this repository.
+The upstream reference application is licensed under GPL-3.0. This revision uses its public feature layout and visual organization as reference; no upstream implementation files or native DPI engine are included. See CherretGit/zaprett-app.

@@ -1,23 +1,15 @@
-# Upstream sources
+# Upstream references
 
-Catalog data in app/src/main/assets/lists/ was imported from:
+## Interface reference
 
-- Repository: https://github.com/mark3543634/Zapret-Android
-- Upstream directory: app/src/main/assets/lists/
-- Imported files: ipset-all.txt, ipset-exclude.txt, ipset-telegram.txt, list-google.txt, list-exclude.txt, list-general.txt
-- The upstream README identifies the project license as MIT. Review the upstream repository's current license before redistributing modified copies.
+- https://github.com/CherretGit/zaprett-app
+- License declared by upstream: GNU General Public License v3.0.
+- The current DropDPI revision uses the repository as a reference for navigation, status cards and settings organization. It does not contain copied upstream Kotlin sources, native libraries or DPI-circumvention code.
 
-The second reference application, https://github.com/CherretGit/zaprett-app, documents a repository-based model for lists, IP sets and strategies, and links to https://github.com/CherretGit/zaprett-hosts-repo. Its application code and strategy packages have not been copied here. No VPN credentials or public VPN server profiles were found in the inspected source files.
+## Removed data imports
 
-## Data freshness and behavior
+The previous DropDPI revision included domain and IP/CIDR catalog snapshots imported from https://github.com/mark3543634/Zapret-Android. They were removed from the application because catalog entries are not VPN endpoints and the app did not apply them to live traffic.
 
-These are snapshots from the upstream default branch at import time. They can become stale, incomplete or incorrect. The app currently displays them for inspection and search only; it does not apply the lists to live traffic. Do not treat an IP range or domain entry as a reachable server.
+## Important distinction
 
-DNS presets are separate:
-- Cloudflare DoH: https://cloudflare-dns.com/dns-query
-- Google Public DNS DoH: https://dns.google/dns-query
-- Quad9 Secure DoH: https://dns.quad9.net/dns-query
-- Quad9 Unfiltered DoH: https://dns10.quad9.net/dns-query
-- Cloudflare Families DoH: https://family.cloudflare-dns.com/dns-query
-
-A DNS-over-HTTPS endpoint resolves DNS queries. It does not provide VPN tunneling or a remote internet exit location.
+DNS resolvers, IP lists and domain lists are not VPN servers. Importing a configuration file into the app also does not establish a tunnel. A real VPN connection requires an implemented compatible transport, Android VPN lifecycle integration, valid user-authorized configuration and testing on a device.
