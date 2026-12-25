@@ -15,6 +15,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.ListAlt
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.*
 import androidx.compose.ui.text.TextStyle
@@ -131,11 +135,12 @@ class MainActivity : ComponentActivity() {
                     containerColor = bg,
                     bottomBar = {
                         NavigationBar(containerColor = panel) {
+                            val navIcons = listOf(Icons.Default.Home, Icons.Default.Dns, Icons.Default.ListAlt, Icons.Default.Settings)
                             listOf("Главная", "DNS", "Списки", "Настройки").forEachIndexed { index, name ->
                                 NavigationBarItem(
                                     selected = tab == index,
                                     onClick = { tab = index },
-                                    icon = { Text(listOf("⌂", "◈", "≡", "⚙")[index], fontSize = 20.sp) },
+                                    icon = { Icon(navIcons[index], contentDescription = name) },
                                     label = { Text(name, fontSize = 11.sp) },
                                     colors = NavigationBarItemDefaults.colors(selectedIconColor = accent, selectedTextColor = accent,
                                         indicatorColor = accent.copy(alpha = 0.14f), unselectedIconColor = muted, unselectedTextColor = muted)
