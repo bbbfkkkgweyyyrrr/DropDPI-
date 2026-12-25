@@ -260,8 +260,8 @@ private fun HomePage(
         }
         item { InfoCard(panel, foreground, muted, "АКТИВНЫЙ ПРОФИЛЬ",
             configName ?: "Файл не выбран", "Импортируй конфигурацию во вкладке «Конфиг».") }
-        item { InfoCard(panel, foreground, muted, "СЕТЕВОЙ МОДУЛЬ", "Не подключён",
-            "VPN-туннель пока не создаётся, трафик приложения не перенаправляется.") }
+        item { InfoCard(panel, foreground, muted, "СЕТЕВОЙ МОДУЛЬ", if (vpnActive) "ByeDPI + hev-socks5-tunnel" else "Остановлен",
+            "Локальный VPN-туннель Android с маршрутизацией через ByeDPI.") }
         item {
             Text("Движок ByeDPI и TUN-мост перенесены из Zaprett.", color = muted,
                 fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
