@@ -91,7 +91,7 @@ private fun HomeScreen(running: Boolean, serverCount: Int, onToggle: () -> Unit)
         Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(112.dp).background(Accent.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(82.dp).background(Accent.copy(alpha = .18f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(if (running) Icons.Default.Shield else Icons.Default.ShieldMoon, null, tint = Accent, modifier = Modifier.size(42.dp))
+                    Icon(if (running) Icons.Default.Shield else Icons.Default.Security, null, tint = Accent, modifier = Modifier.size(42.dp))
                 }
             }
             Spacer(Modifier.height(18.dp))
