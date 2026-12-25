@@ -1,6 +1,8 @@
 package app.dropdpi
 
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.Intent
 import android.app.Activity
 import android.net.VpnService
@@ -11,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +54,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -96,11 +100,31 @@ private fun DropDpiApp() {
     var accentIndex by remember { mutableIntStateOf(prefs.getInt("accent", 0).coerceIn(0, 3)) }
     var configName by remember { mutableStateOf(prefs.getString("config_name", null)) }
     var vpnActive by remember { mutableStateOf(false) }
+    var vpnStarting by remember { mutableStateOf(false) }
     val vpnPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             context.startForegroundService(Intent(context, com.cherret.zaprett.byedpi.DropDpiVpnService::class.java).setAction(com.cherret.zaprett.byedpi.DropDpiVpnService.ACTION_START))
-            vpnActive = true
+        } else {
+            vpnStarting = false
         }
+    }
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == com.cherret.zaprett.byedpi.DropDpiVpnService.ACTION_STATUS) {
+                    vpnActive = intent.getBooleanExtra(com.cherret.zaprett.byedpi.DropDpiVpnService.EXTRA_ACTIVE, false)
+                    vpnStarting = false
+                    logs.add(0, if (vpnActive) "VPN-туннель запущен" else "VPN-туннель остановлен или не запустился")
+                }
+            }
+        }
+        ContextCompat.registerReceiver(
+            context, receiver,
+            IntentFilter(com.cherret.zaprett.byedpi.DropDpiVpnService.ACTION_STATUS),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose { context.unregisterReceiver(receiver) }
     }
     val logs = remember { mutableStateListOf("DropDPI запущен", "Сетевой модуль не обнаружен") }
 
@@ -177,15 +201,16 @@ private fun DropDpiApp() {
                 }
 
                 when (selectedTab) {
-                    AppTab.HOME -> HomePage(panel, foreground, muted, accent, configName, vpnActive) {
-                        if (vpnActive) {
+                    AppTab.HOME -> HomePage(panel, foreground, muted, accent, configName, vpnActive, vpnStarting) {
+                        if (vpnActive || vpnStarting) {
                             context.startService(Intent(context, com.cherret.zaprett.byedpi.DropDpiVpnService::class.java).setAction(com.cherret.zaprett.byedpi.DropDpiVpnService.ACTION_STOP))
                             vpnActive = false
+                            vpnStarting = false
                         } else {
+                            vpnStarting = true
                             val prepare = VpnService.prepare(context)
                             if (prepare != null) vpnPermission.launch(prepare) else {
                                 context.startForegroundService(Intent(context, com.cherret.zaprett.byedpi.DropDpiVpnService::class.java).setAction(com.cherret.zaprett.byedpi.DropDpiVpnService.ACTION_START))
-                                vpnActive = true
                             }
                         }
                     }
@@ -222,7 +247,7 @@ private fun DropDpiApp() {
 @androidx.compose.runtime.Composable
 private fun HomePage(
     panel: Color, foreground: Color, muted: Color, accent: Color,
-    configName: String?, vpnActive: Boolean, onToggleVpn: () -> Unit
+    configName: String?, vpnActive: Boolean, vpnStarting: Boolean, onToggleVpn: () -> Unit
 ) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -249,12 +274,12 @@ private fun HomePage(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(if (vpnActive) "VPN АКТИВЕН" else "НЕ ПОДКЛЮЧЕНО", color = foreground, fontSize = 22.sp,
+                Text(if (vpnStarting) "ПОДКЛЮЧЕНИЕ…" else if (vpnActive) "VPN АКТИВЕН" else "НЕ ПОДКЛЮЧЕНО", color = foreground, fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
-                Text(if (vpnActive) "ByeDPI • TUN • SOCKS5" else "ByeDPI VPN-модуль готов к запуску", color = muted, fontSize = 12.sp)
+                Text(if (vpnStarting) "Запуск ByeDPI и TUN-моста" else if (vpnActive) "ByeDPI • TUN • SOCKS5" else "ByeDPI VPN-модуль готов к запуску", color = muted, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = onToggleVpn, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (vpnActive) "Отключить VPN" else "Подключить VPN")
+                    Text(if (vpnActive || vpnStarting) "Отключить VPN" else "Подключить VPN")
                 }
             }
         }

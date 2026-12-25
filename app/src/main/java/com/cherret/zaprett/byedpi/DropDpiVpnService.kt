@@ -28,6 +28,7 @@ class DropDpiVpnService : VpnService() {
         when (intent?.action) {
             ACTION_STOP -> {
                 stopTunnel()
+                sendStatus(false)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -74,7 +75,7 @@ class DropDpiVpnService : VpnService() {
                 try {
                     Log.i(TAG, "Starting ByeDPI SOCKS5 proxy on 127.0.0.1:1080")
                     NativeBridge().jniStartProxy(
-                        arrayOf("ciadpi", "--ip", "127.0.0.1", "--port", "1080")
+                        arrayOf("ciadpi", "--ip", "127.0.0.1", "--port", "1080", "--disorder", "1", "--auto=torst", "--tlsrec", "1+s")
                     )
                     Log.i(TAG, "ByeDPI proxy thread stopped")
                 } catch (e: Exception) {
@@ -90,20 +91,28 @@ class DropDpiVpnService : VpnService() {
                     val ok = TProxyService.TProxyStartService(config.absolutePath, current.fd)
                     if (!ok) {
                         Log.e(TAG, "hev-socks5-tunnel refused the TUN descriptor")
+                        sendStatus(false)
                         stopSelf()
                     } else {
                         Log.i(TAG, "VPN tunnel and ByeDPI proxy started")
+                        sendStatus(true)
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "TUN bridge startup failed", e)
+                    sendStatus(false)
                     stopSelf()
                 }
             }
         } catch (e: Exception) {
             Log.e(TAG, "VPN startup failed", e)
+            sendStatus(false)
             stopTunnel()
             stopSelf()
         }
+    }
+
+    private fun sendStatus(active: Boolean) {
+        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_ACTIVE, active))
     }
 
     private fun stopTunnel() {
@@ -149,6 +158,8 @@ class DropDpiVpnService : VpnService() {
     companion object {
         const val ACTION_START = "app.dropdpi.action.START_VPN"
         const val ACTION_STOP = "app.dropdpi.action.STOP_VPN"
+        const val ACTION_STATUS = "app.dropdpi.action.VPN_STATUS"
+        const val EXTRA_ACTIVE = "active"
         private const val CHANNEL_ID = "dropdpi_vpn"
         private const val NOTIFICATION_ID = 17
         private const val TAG = "DropDPI-VPN"
