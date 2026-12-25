@@ -2,8 +2,13 @@ package app.dropdpi
 
 import android.os.Bundle
 import android.os.Build
+import android.content.Intent
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -59,6 +64,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val prefs = getSharedPreferences("dropdpi", MODE_PRIVATE)
+            val context = LocalContext.current
+            var importedConfigName by remember { mutableStateOf(prefs.getString("config_name", null)) }
+            val configPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) {
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        val displayName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                            ?: "VPN-конфигурация"
+                        importedConfigName = displayName
+                        prefs.edit().putString("config_uri", uri.toString()).putString("config_name", displayName).apply()
+                    }
+                }
+            }
             val initial = remember {
                 val raw = prefs.getString("profiles", null)
                 if (raw == null) defaults() else runCatching {
@@ -199,6 +218,23 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 Spacer(Modifier.height(12.dp))
+                                Spacer(Modifier.height(12.dp))
+                                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+                                    colors = CardDefaults.cardColors(containerColor = panel)) {
+                                    Column(Modifier.padding(16.dp)) {
+                                        Text("КОНФИГУРАЦИЯ VPN", color = muted, fontSize = 10.sp, letterSpacing = 1.4.sp)
+                                        Spacer(Modifier.height(7.dp))
+                                        Text(importedConfigName ?: "Файл не выбран", color = fg, fontWeight = FontWeight.SemiBold)
+                                        Text("Импорт сохраняет доступ к файлу на устройстве. Само подключение пока не реализовано.",
+                                            color = muted, fontSize = 11.sp)
+                                        Spacer(Modifier.height(10.dp))
+                                        OutlinedButton(
+                                            onClick = { configPicker.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text(if (importedConfigName == null) "Выбрать .conf" else "Заменить конфигурацию") }
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
                                 Text("DNS и списки не являются VPN-серверами.", color = muted, fontSize = 11.sp)
                             }
                             1 -> Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
