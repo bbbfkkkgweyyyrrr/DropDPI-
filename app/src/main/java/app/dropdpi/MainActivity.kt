@@ -1,6 +1,7 @@
 package app.dropdpi
 
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -16,6 +17,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.*
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +70,7 @@ class MainActivity : ComponentActivity() {
             var selectedDns by remember { mutableIntStateOf(prefs.getInt("selected_dns", 0).coerceIn(0, (initial.size - 1).coerceAtLeast(0))) }
             var tab by remember { mutableIntStateOf(0) }
             var dark by remember { mutableStateOf(prefs.getBoolean("dark_mode", true)) }
+            var dynamicColor by remember { mutableStateOf(prefs.getBoolean("dynamic_color", true)) }
             var accentIndex by remember { mutableIntStateOf(prefs.getInt("accent", 0).coerceIn(0, 3)) }
             var addDialog by remember { mutableStateOf(false) }
             var connectDialog by remember { mutableStateOf(false) }
@@ -96,8 +103,30 @@ class MainActivity : ComponentActivity() {
                 if (query.isBlank()) lines else lines.filter { it.contains(query.trim(), true) }
             }
 
-            MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = accent, background = bg, surface = panel)
-                else lightColorScheme(primary = accent, background = bg, surface = panel)) {
+            val systemScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dynamicColor) {
+                if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
+            } else if (dark) darkColorScheme(primary = accent, background = bg, surface = panel)
+            else lightColorScheme(primary = accent, background = bg, surface = panel)
+            val expressiveScheme = systemScheme.copy(
+                primary = accent,
+                secondary = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) systemScheme.secondary else accent.copy(alpha = 0.78f),
+                tertiary = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) systemScheme.tertiary else Color(0xFF8B80F9)
+            )
+            MaterialTheme(
+                colorScheme = expressiveScheme,
+                typography = Typography(
+                    displayLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp),
+                    headlineLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
+                    titleLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold),
+                    titleMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold)
+                ),
+                shapes = Shapes(
+                    small = RoundedCornerShape(12.dp),
+                    medium = RoundedCornerShape(18.dp),
+                    large = RoundedCornerShape(26.dp),
+                    extraLarge = RoundedCornerShape(32.dp)
+                )
+            ) {
                 Scaffold(
                     containerColor = bg,
                     bottomBar = {
@@ -124,10 +153,10 @@ class MainActivity : ComponentActivity() {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column {
-                                Text("DROP DPI", color = fg, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                                Text("NETWORK CONTROL", color = muted, fontSize = 9.sp, letterSpacing = 2.sp)
+                                Text("DROP DPI", color = fg, fontSize = 26.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.8).sp)
+                                Text("NETWORK CONTROL", color = muted, fontSize = 10.sp, letterSpacing = 2.4.sp)
                             }
-                            Text("BETA 0.3", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                            Text("BETA 0.4", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.clip(CircleShape).background(accent.copy(alpha = 0.13f)).padding(horizontal = 12.dp, vertical = 7.dp))
                         }
                         when (tab) {
@@ -151,7 +180,7 @@ class MainActivity : ComponentActivity() {
                                 Text("НЕ ПОДКЛЮЧЕНО", color = fg, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
                                 Text("Нажми кнопку, чтобы узнать статус движка", color = muted, fontSize = 12.sp)
                                 Spacer(Modifier.height(22.dp))
-                                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
+                                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
                                     Column(Modifier.padding(17.dp)) {
                                         Text("ТЕКУЩИЙ DNS-ПРОФИЛЬ", color = muted, fontSize = 10.sp, letterSpacing = 1.4.sp)
                                         Spacer(Modifier.height(8.dp))
@@ -180,7 +209,7 @@ class MainActivity : ComponentActivity() {
                                             prefs.edit().putInt("selected_dns", index).apply()
                                         }, modifier = Modifier.fillMaxWidth(),
                                             colors = CardDefaults.cardColors(containerColor = panel),
-                                            shape = RoundedCornerShape(18.dp),
+                                            shape = RoundedCornerShape(22.dp),
                                             border = if (selectedDns == index) androidx.compose.foundation.BorderStroke(1.dp, accent) else null) {
                                             Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
                                                 Column(Modifier.weight(1f)) {
@@ -227,13 +256,27 @@ class MainActivity : ComponentActivity() {
                                 Text("Настройки", color = fg, fontSize = 27.sp, fontWeight = FontWeight.Bold)
                                 Text("Персонализация приложения", color = muted, fontSize = 12.sp)
                                 Spacer(Modifier.height(18.dp))
-                                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(20.dp)) {
+                                Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(26.dp)) {
                                     Column(Modifier.padding(17.dp)) {
                                         Text("ТЕМА", color = muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
                                         Spacer(Modifier.height(10.dp))
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             FilterChip(selected = dark, onClick = { dark = true; prefs.edit().putBoolean("dark_mode", true).apply() }, label = { Text("Тёмная") })
                                             FilterChip(selected = !dark, onClick = { dark = false; prefs.edit().putBoolean("dark_mode", false).apply() }, label = { Text("Светлая") })
+                                        }
+                                        Spacer(Modifier.height(14.dp))
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("Динамические цвета", color = fg, fontWeight = FontWeight.SemiBold)
+                                                Text("Палитра из обоев Android 12+", color = muted, fontSize = 11.sp)
+                                            }
+                                            Switch(
+                                                checked = dynamicColor,
+                                                onCheckedChange = {
+                                                    dynamicColor = it
+                                                    prefs.edit().putBoolean("dynamic_color", it).apply()
+                                                }
+                                            )
                                         }
                                         Spacer(Modifier.height(18.dp))
                                         Text("АКЦЕНТНЫЙ ЦВЕТ", color = muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
