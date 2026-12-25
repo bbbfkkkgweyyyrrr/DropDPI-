@@ -174,8 +174,7 @@ class MainActivity : ComponentActivity() {
                                 Text("Выбери активный DNS-резолвер", color = muted, fontSize = 12.sp)
                                 Spacer(Modifier.height(14.dp))
                                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    items(profiles) { profile ->
-                                        val index = profiles.indexOf(profile)
+                                    itemsIndexed(profiles) { index, profile ->
                                         Card(onClick = {
                                             selectedDns = index
                                             prefs.edit().putInt("selected_dns", index).apply()
@@ -190,7 +189,11 @@ class MainActivity : ComponentActivity() {
                                                     Text(profile.note, color = muted, fontSize = 10.sp)
                                                 }
                                                 if (selectedDns == index) Text("ВЫБРАН", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                                IconButton(onClick = { saveProfiles(profiles.filterNot { it == profile }) }) {
+                                                IconButton(onClick = {
+                                                    val updated = profiles.toMutableList().apply { removeAt(index) }
+                                                    if (index < selectedDns) selectedDns--
+                                                    saveProfiles(updated)
+                                                }) {
                                                     Icon(Icons.Default.Delete, contentDescription = "Удалить", tint = accent)
                                                 }
                                             }
