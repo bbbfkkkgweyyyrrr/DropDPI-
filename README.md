@@ -3,20 +3,20 @@
 Android network toolkit built with Kotlin and Jetpack Compose.
 
 ## Current status
-The first UI prototype includes:
-- Home dashboard and connection-state preview
-- Profile screen
-- Editable local DNS, DoH and SOCKS5 server list
-- Settings screen
+The initial Android project includes:
+- Home dashboard, profiles, server list and settings screens
 - Custom vector launcher icon
+- Built-in catalog of provider-documented DNS-over-HTTPS resolvers (Cloudflare, Google Public DNS, Quad9 and Cloudflare Families)
+- Manual server entry and removal
+- GitHub Actions workflow for a Gradle debug build
 
-Important: the Start button is currently a UI demonstration. No VPN service, traffic tunnel, DNS resolver or DPI engine is connected yet. Server entries are local UI data and are not contacted.
+**Important:** this is still an early prototype. The Start button is a UI demonstration. There is no VPN tunnel, DPI engine, live resolver health check, or persistent profile storage yet. DNS entries are official public resolver endpoints, not VPN/proxy servers, and their availability is not guaranteed from every network.
 
 ## Build
-Open this project in Android Studio with JDK 17 and Android SDK 35, then run the app configuration.
+Open this project in Android Studio with JDK 17 and Android SDK 35, then run the app configuration. CI is configured in `.github/workflows/android-ci.yml`; check the Actions tab for the result of the first run.
 
-## Architecture research
-The Android project structure and VPN-service approach were reviewed against ByeDPIAndroid: https://github.com/dovecoteescapee/ByeDPIAndroid. That project is GPL-3.0; this prototype does not copy its implementation files. Any future reuse or integration must preserve the applicable license, notices and source-distribution obligations.
+## Research and licenses
+Architecture references and provider documentation are listed in [docs/RESEARCH.md](docs/RESEARCH.md). External projects are references only; their code has not been copied into this repository. Check each project's license before any future reuse.
 
 ## License
 The original DropDPI UI prototype is provided under the MIT License. Third-party components retain their own licenses.
