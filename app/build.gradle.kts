@@ -18,7 +18,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
         // Java 8+ APIs used by the Xray/gomobile bindings on older Android.
-        coreLibraryDesugaringEnabled = true
+        isCoreLibraryDesugaringEnabled = true
     }
     kotlinOptions { jvmTarget = "17" }
 }
@@ -32,7 +32,7 @@ dependencies {
 
     // Xray core (VLESS/VMess/Trojan/Reality) via AndroidLibXrayLite (gomobile AAR).
     // The AAR is not committed: CI downloads it into app/libs (see .github/workflows).
-    implementation(files("libs/libv2ray.aar"))
+    implementation(mapOf("name" to "libv2ray", "ext" to "aar"))
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
 

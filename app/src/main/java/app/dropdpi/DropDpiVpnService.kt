@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -34,21 +35,35 @@ class DropDpiVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopTunnel()
-            return START_NOT_STICKY
-        }
-        startForeground(NOTIF_ID, buildNotification("Подключение…"))
+        try {
+            if (intent?.action == ACTION_STOP) {
+                stopTunnel()
+                return START_NOT_STICKY
+            }
+            val notification = buildNotification("Подключение…")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIF_ID, notification)
+            }
 
-        val server = ServerStore.selected(this)
-        if (server == null) {
-            TunnelManager.publish(TunnelManager.State.ERROR, "Нет выбранного сервера. Импортируй список во вкладке «Конфиг».")
-            stopTunnel()
-            return START_NOT_STICKY
-        }
+            val server = ServerStore.selected(this)
+            if (server == null) {
+                fail("Нет выбранного сервера. Импортируй список во вкладке «Конфиг».")
+                return START_NOT_STICKY
+            }
 
-        TunnelManager.publish(TunnelManager.State.CONNECTING, "Запуск туннеля: ${server.name}")
-        Thread { startTunnel(server) }.start()
+            TunnelManager.publish(TunnelManager.State.CONNECTING, "Запуск туннеля: ${server.name}")
+            Thread {
+                try {
+                    startTunnel(server)
+                } catch (t: Throwable) {
+                    fail("Сбой запуска: ${describe(t)}")
+                }
+            }.start()
+        } catch (t: Throwable) {
+            fail("Сбой службы: ${describe(t)}")
+        }
         return START_NOT_STICKY
     }
 
@@ -72,14 +87,19 @@ class DropDpiVpnService : VpnService() {
 
             TunnelManager.publish(TunnelManager.State.CONNECTED, "Туннель запущен: ${server.name}")
             updateNotification("Подключено: ${server.name}")
-        } catch (e: Exception) {
-            TunnelManager.publish(
-                TunnelManager.State.ERROR,
-                "Не удалось подключиться: ${e.message ?: e.javaClass.simpleName}"
-            )
-            stopTunnel()
+        } catch (t: Throwable) {
+            fail(describe(t))
         }
     }
+
+    /** Publishes an error to the UI and tears the tunnel down; never throws. */
+    private fun fail(message: String) {
+        TunnelManager.publish(TunnelManager.State.ERROR, message)
+        try { stopTunnel() } catch (_: Throwable) { }
+    }
+
+    private fun describe(t: Throwable): String =
+        "${t.javaClass.simpleName}: ${t.message ?: "без текста"}"
 
     private fun stopTunnel() {
         try { core?.stopLoop() } catch (_: Exception) { }
@@ -89,7 +109,7 @@ class DropDpiVpnService : VpnService() {
         if (TunnelManager.status.state != TunnelManager.State.ERROR) {
             TunnelManager.publish(TunnelManager.State.DISCONNECTED, "Туннель отключён")
         }
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Throwable) { }
         stopSelf()
     }
 
