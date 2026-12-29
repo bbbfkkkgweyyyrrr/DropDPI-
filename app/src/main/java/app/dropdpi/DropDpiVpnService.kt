@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -39,7 +40,12 @@ class DropDpiVpnService : VpnService() {
                 stopTunnel()
                 return START_NOT_STICKY
             }
-            startForeground(NOTIF_ID, buildNotification("Подключение…"))
+            val notification = buildNotification("Подключение…")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIF_ID, notification)
+            }
 
             val server = ServerStore.selected(this)
             if (server == null) {
