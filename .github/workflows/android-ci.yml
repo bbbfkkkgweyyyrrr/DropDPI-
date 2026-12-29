@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   verify:
@@ -48,6 +49,18 @@ jobs:
             done
           fi
           exit $rc
+      - name: Post build errors to the pull request
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "CI build errors (debug):"
+            echo '```'
+            grep -E "^e: |What went wrong|Could not|error:|FAILED|Caused by|Exception" -A2 build.log | head -80
+            echo '```'
+          } > errors.md
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file errors.md || true
       - name: Upload build log on failure
         if: failure()
         uses: actions/upload-artifact@v4
