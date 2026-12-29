@@ -1,24 +1,35 @@
 # DropDPI
 
-Android application built with Kotlin and Jetpack Compose. The interface direction is inspired by the navigation, status cards and settings presentation of CherretGit/zaprett-app, while keeping DropDPI's own implementation.
+## Version 0.7.0
 
-## Version 0.5.0
+- Real VPN engine: Xray-core (`libv2ray`, AndroidLibXrayLite) runs inside an Android `VpnService`. All device traffic is routed through a TUN interface into the selected proxy.
+- Supported share links: `vless://` (TCP, WebSocket, gRPC, XHTTP; TLS and Reality), `vmess://` (TCP, WebSocket, gRPC, XHTTP; TLS) and `trojan://`. `hysteria2` and `ss://` lines are skipped.
+- Connect and disconnect are wired to the service. "Connected" is shown only after Xray's `startLoop` returns successfully with a live TUN file descriptor. Failures are shown on Home and in the log.
+- Android VPN consent (`VpnService.prepare`) is requested before the first connection.
+- The imported server list is stored privately in the app's files directory; you choose the active server in the «Конфиг» tab.
+- The app's own package is excluded from the VPN, so the core's connections to the proxy do not loop back into the tunnel.
 
-- Reworked navigation: Home, VPN configuration import, event log and Settings.
-- Zaprett-inspired dark, card-based interface with large service status, compact bottom navigation and settings sections.
-- Dark/light theme, Android dynamic colors and four saved accent colors.
-- Import and persist a local configuration file through Android's Storage Access Framework.
-- Removed the previously imported domain/IP catalogs and the DNS preset/catalog UI. These are not VPN servers and were not part of a working tunnel implementation.
-- The app reports that no VPN engine is installed; it does not pretend that importing a file starts a tunnel.
+## Servers
 
-## Current limitations
+- The app does not ship servers. Import a text file with one share link per line.
+- A public list used for testing (85 VLESS, 46 VMess) is available from the upstream project: https://github.com/igareck/vpn-configs-for-russia (file `BLACK_VLESS_RUS_mobile.txt`, GPL-3.0). It is not committed to this repository because of its license. Copy the file to the device and import it.
+- **Public servers are untrusted.** Their operators are unknown and they can see unencrypted traffic. Do not log into sensitive accounts through them. Prefer your own server or a trusted provider.
+- Public lists change often; many entries will be offline. We could not test any of them from the build environment.
 
-This version is an application shell and local configuration picker. It does not create a VPN tunnel, process network traffic, or verify a remote connection. A compatible and separately audited VPN transport must be integrated before a real connection can be offered. No connection is reported as successful until a transport and device-level test exist.
+## Known limits (not yet verified)
+
+- Not tested on a device. Build verification happens only in GitHub Actions. Expect to iterate on the first real run.
+- Traffic is not verified end to end (no handshake or throughput checks). The status reflects only that the core started.
+- IPv6 is not routed through the tunnel yet; it could bypass the VPN.
+- DNS goes to 1.1.1.1 / 8.8.8.8 through the tunnel. Blocks on those resolvers may affect name resolution.
+- On Android 14+, confirm that the foreground notification and VPN start work on a real device.
 
 ## Build
 
-Open in Android Studio with JDK 17 and Android SDK 35. GitHub Actions runs the Android debug APK build for pushes and pull requests to main.
+- CI downloads `libv2ray.aar` (v26.12.22) into `app/libs/` before `gradle :app:assembleDebug`. The AAR is not committed.
+- Local builds need the same file in `app/libs/libv2ray.aar`.
 
-## Third-party reference
+## Licensing
 
-The upstream reference application is licensed under GPL-3.0. This revision uses its public feature layout and visual organization as reference; no upstream implementation files or native DPI engine are included. See CherretGit/zaprett-app.
+- Xray-core is MPL-2.0; AndroidLibXrayLite is LGPL-3.0. Check both license texts before redistributing the APK.
+- The upstream reference application for the UI is GPL-3.0; this project uses only its public layout as reference. See CherretGit/zaprett-app.

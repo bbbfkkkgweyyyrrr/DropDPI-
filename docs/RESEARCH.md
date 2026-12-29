@@ -10,12 +10,13 @@
 
 ## VPN status
 
-The app does not currently implement a network tunnel or a VPN engine. Configuration import only persists the selected document URI and display name. It must not be described as a successful connection.
+The app runs Xray-core through `libv2ray` (AndroidLibXrayLite v26.12.22, gomobile AAR, downloaded by CI). `DropDpiVpnService` creates the TUN interface, passes its fd to `CoreController.startLoop`, and reports CONNECTED only after that call returns. Traffic-level verification is not implemented yet.
 
-## Architecture references
-
+Reference sources:
 - Android VpnService API: https://developer.android.com/reference/android/net/VpnService
-- AmneziaWG Android: https://github.com/amnezia-vpn/amneziawg-android
+- Xray-core TUN inbound (proxy/tun/README.md): https://github.com/XTLS/Xray-core
+- AndroidLibXrayLite (gomobile API: NewCoreController, StartLoop(config, tunFd), StopLoop): https://github.com/2dust/AndroidLibXrayLite
+- AmneziaWG Android (possible future DPI-hardened variant): https://github.com/amnezia-vpn/amneziawg-android
 
 Before integrating a VPN transport, verify its current source, build requirements, license, supported protocol parameters and ABI coverage. Keep the system VPN consent flow, foreground-service requirements, lifecycle recovery, DNS routing, error reporting and device testing explicit.
 

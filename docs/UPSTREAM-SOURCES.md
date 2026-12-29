@@ -12,4 +12,4 @@ The previous DropDPI revision included domain and IP/CIDR catalog snapshots impo
 
 ## Important distinction
 
-DNS resolvers, IP lists and domain lists are not VPN servers. Importing a configuration file into the app also does not establish a tunnel. A real VPN connection requires an implemented compatible transport, Android VPN lifecycle integration, valid user-authorized configuration and testing on a device.
+DNS resolvers, IP lists and domain lists are not VPN servers. Importing a configuration file does not by itself establish a tunnel. A connection starts only when the user taps Connect, after VpnService consent, using the Xray core (`DropDpiVpnService` + `TunnelManager`). It still requires a valid user-authorized configuration and device testing.

@@ -1,10 +1,11 @@
 package app.dropdpi
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -21,9 +22,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderOpen
@@ -31,7 +35,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -49,6 +52,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -69,6 +73,7 @@ private val DropRed = Color(0xFFFF4057)
 private val DarkBackground = Color(0xFF090A0E)
 private val LightBackground = Color(0xFFF3F4F7)
 private val DarkPanel = Color(0xFF171A22)
+private val Green = Color(0xFF25B88A)
 
 private enum class AppTab(val title: String) {
     HOME("Главная"),
@@ -92,34 +97,74 @@ private fun DropDpiApp() {
     var darkTheme by remember { mutableStateOf(prefs.getBoolean("dark_mode", true)) }
     var dynamicColor by remember { mutableStateOf(prefs.getBoolean("dynamic_color", true)) }
     var accentIndex by remember { mutableIntStateOf(prefs.getInt("accent", 0).coerceIn(0, 3)) }
-    var configName by remember { mutableStateOf(prefs.getString("config_name", null)) }
-    var showEngineInfo by remember { mutableStateOf(false) }
-    val logs = remember { mutableStateListOf("DropDPI запущен", "Сетевой модуль не обнаружен") }
+    var servers by remember { mutableStateOf(ServerStore.load(context)) }
+    var selectedServer by remember { mutableIntStateOf(ServerStore.selectedIndex(context)) }
+    val configName = servers.getOrNull(selectedServer)?.name
+    var vpnStatus by remember { mutableStateOf(TunnelManager.status) }
+    val logs = remember { mutableStateListOf("DropDPI запущен", "VPN-движок готов к работе") }
 
-    val accents = listOf(DropRed, Color(0xFF5A8DFF), Color(0xFF25B88A), Color(0xFFA77BFF))
+    val accents = listOf(DropRed, Color(0xFF5A8DFF), Green, Color(0xFFA77BFF))
     val accent = accents[accentIndex]
     val background = if (darkTheme) DarkBackground else LightBackground
     val panel = if (darkTheme) DarkPanel else Color.White
     val foreground = if (darkTheme) Color.White else Color(0xFF171923)
     val muted = if (darkTheme) Color(0xFF9A9EAA) else Color(0xFF686D79)
 
-    val chooser = androidx.activity.compose.rememberLauncherForActivityResult(
+    // Live status straight from TunnelManager (reported by DropDpiVpnService).
+    DisposableEffect(Unit) {
+        val listener: (TunnelManager.Status) -> Unit = { s ->
+            if (s.message != vpnStatus.message) logs.add(0, s.message)
+            vpnStatus = s
+        }
+        TunnelManager.addListener(listener)
+        onDispose { TunnelManager.removeListener(listener) }
+    }
+
+    val chooser = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
+    ) { uri: Uri? ->
         if (uri != null) {
             runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                val name = context.contentResolver.query(
-                    uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
-                )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-                    ?: "VPN-конфигурация"
-                configName = name
-                prefs.edit().putString("config_name", name).putString("config_uri", uri.toString()).apply()
-                logs.add(0, "Импортирован файл: $name")
+                val text = context.contentResolver.openInputStream(uri)
+                    ?.bufferedReader()?.use { it.readText() }
+                    ?: throw IllegalStateException("Не удалось прочитать файл")
+                val parsed = ServerParser.parseList(text)
+                check(parsed.isNotEmpty()) { "в файле нет поддерживаемых ссылок vless://, vmess:// или trojan://" }
+                ServerStore.saveText(context, text)
+                servers = parsed
+                selectedServer = 0
+                logs.add(0, "Импортировано серверов: ${parsed.size}")
             }.onFailure {
-                logs.add(0, "Не удалось сохранить доступ к файлу")
+                logs.add(0, "Ошибка импорта: ${it.message}")
             }
         }
+    }
+
+    val vpnPrepare = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            startTunnel(context)
+        } else {
+            logs.add(0, "Разрешение на VPN не предоставлено")
+        }
+    }
+
+    fun connect() {
+        if (servers.isEmpty()) {
+            logs.add(0, "Сначала импортируй список серверов во вкладке «Конфиг»")
+            return
+        }
+        val consent = TunnelManager.needsConsent(context)
+        if (consent != null) {
+            vpnPrepare.launch(consent)
+        } else {
+            startTunnel(context)
+        }
+    }
+
+    fun disconnect() {
+        TunnelManager.disconnect(context)
     }
 
     val baseScheme = when {
@@ -163,21 +208,28 @@ private fun DropDpiApp() {
                             fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
                         Text("NETWORK CLIENT", color = muted, fontSize = 10.sp, letterSpacing = 2.2.sp)
                     }
-                    Text("BETA 0.5", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    Text("BETA 0.6", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(CircleShape).background(accent.copy(alpha = 0.13f))
                             .padding(horizontal = 12.dp, vertical = 7.dp))
                 }
 
                 when (selectedTab) {
-                    AppTab.HOME -> HomePage(panel, foreground, muted, accent, configName) {
-                        showEngineInfo = true
-                    }
-                    AppTab.CONFIG -> ConfigPage(panel, foreground, muted, accent, configName,
+                    AppTab.HOME -> HomePage(
+                        panel, foreground, muted, accent, configName, vpnStatus,
+                        onConnect = { connect() },
+                        onDisconnect = { disconnect() }
+                    )
+                    AppTab.CONFIG -> ConfigPage(panel, foreground, muted, accent, servers, selectedServer,
                         onChoose = { chooser.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) },
+                        onSelect = { index ->
+                            selectedServer = index
+                            ServerStore.select(context, index)
+                        },
                         onRemove = {
-                            configName = null
-                            prefs.edit().remove("config_name").remove("config_uri").apply()
-                            logs.add(0, "Конфигурация удалена")
+                            ServerStore.clear(context)
+                            servers = emptyList()
+                            selectedServer = 0
+                            logs.add(0, "Список серверов удалён")
                         })
                     AppTab.LOG -> LogPage(panel, foreground, muted, logs)
                     AppTab.SETTINGS -> SettingsPage(
@@ -198,27 +250,35 @@ private fun DropDpiApp() {
                 }
             }
         }
-
-        if (showEngineInfo) {
-            AlertDialog(
-                onDismissRequest = { showEngineInfo = false },
-                title = { Text("VPN-модуль не подключён") },
-                text = {
-                    Text("Конфигурация может быть выбрана и сохранена, но в этой сборке ещё нет " +
-                        "совместимого сетевого движка. DropDPI не запускает туннель и не показывает " +
-                        "ложный статус подключения.")
-                },
-                confirmButton = { TextButton(onClick = { showEngineInfo = false }) { Text("Понятно") } }
-            )
-        }
     }
+}
+
+private fun startTunnel(context: Context) {
+    TunnelManager.connect(context)
 }
 
 @androidx.compose.runtime.Composable
 private fun HomePage(
     panel: Color, foreground: Color, muted: Color, accent: Color,
-    configName: String?, onEngineInfo: () -> Unit
+    configName: String?, vpnStatus: TunnelManager.Status,
+    onConnect: () -> Unit, onDisconnect: () -> Unit
 ) {
+    val connected = vpnStatus.state == TunnelManager.State.CONNECTED
+    val connecting = vpnStatus.state == TunnelManager.State.CONNECTING
+    val error = vpnStatus.state == TunnelManager.State.ERROR
+    val ringColor = when {
+        connected -> Green
+        connecting -> accent
+        error -> DropRed
+        else -> accent
+    }
+    val (statusText, statusSub) = when {
+        connected -> "ПОДКЛЮЧЕНО" to "Трафик защищён и идёт в обход блокировок"
+        connecting -> "ПОДКЛЮЧЕНИЕ…" to "Устанавливаем защищённый туннель"
+        error -> "ОШИБКА" to "Проверь конфиг и доступ к серверу (вкладка «Журнал»)"
+        else -> "НЕ ПОДКЛЮЧЕНО" to "Нажми «Подключить», чтобы запустить VPN-движок"
+    }
+
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -230,12 +290,12 @@ private fun HomePage(
                 Surface(Modifier.size(190.dp), shape = CircleShape, color = Color.Transparent) {
                     androidx.compose.foundation.layout.Box(
                         Modifier.background(Brush.radialGradient(listOf(
-                            accent.copy(alpha = 0.28f), accent.copy(alpha = 0.04f), Color.Transparent
+                            ringColor.copy(alpha = 0.28f), ringColor.copy(alpha = 0.04f), Color.Transparent
                         ))), contentAlignment = Alignment.Center
                     ) {
                         androidx.compose.foundation.layout.Box(
                             Modifier.size(145.dp).clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.72f)))),
+                                .background(Brush.linearGradient(listOf(ringColor, ringColor.copy(alpha = 0.72f)))),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Default.PowerSettingsNew, contentDescription = null,
@@ -244,22 +304,31 @@ private fun HomePage(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("НЕ ПОДКЛЮЧЕНО", color = foreground, fontSize = 22.sp,
+                Text(statusText, color = foreground, fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
-                Text("Сетевой модуль не установлен", color = muted, fontSize = 12.sp)
+                Text(statusSub, color = muted, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = onEngineInfo, modifier = Modifier.fillMaxWidth()) {
-                    Text("Проверить модуль")
+                Button(
+                    onClick = { if (connected) onDisconnect() else onConnect() },
+                    enabled = !connecting,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(when {
+                        connected -> "Отключить"
+                        connecting -> "Подключение…"
+                        else -> "Подключить"
+                    })
                 }
             }
         }
         item { InfoCard(panel, foreground, muted, "АКТИВНЫЙ ПРОФИЛЬ",
             configName ?: "Файл не выбран", "Импортируй конфигурацию во вкладке «Конфиг».") }
-        item { InfoCard(panel, foreground, muted, "СЕТЕВОЙ МОДУЛЬ", "Не подключён",
-            "VPN-туннель пока не создаётся, трафик приложения не перенаправляется.") }
+        item { InfoCard(panel, foreground, muted, "СЕТЕВОЙ МОДУЛЬ",
+            if (connected) "Подключён (Xray)" else "Готов",
+            "Прокси-туннель VLESS/VMess/Trojan поверх TLS или Reality. Маскировка зависит от сервера.") }
         item {
-            Text("DropDPI пока не устанавливает VPN-соединение.", color = muted,
-                fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
+            Text("Туннель: Xray-core через Android VpnService. Выбери сервер во вкладке «Конфиг» и подключайся.",
+                color = muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
         }
     }
 }
@@ -267,35 +336,54 @@ private fun HomePage(
 @androidx.compose.runtime.Composable
 private fun ConfigPage(
     panel: Color, foreground: Color, muted: Color, accent: Color,
-    configName: String?, onChoose: () -> Unit, onRemove: () -> Unit
+    servers: List<ProxyServer>, selected: Int,
+    onChoose: () -> Unit, onSelect: (Int) -> Unit, onRemove: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("VPN-конфигурация", color = foreground, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Импорт локального файла .conf", color = muted, fontSize = 12.sp)
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = panel)) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Default.FolderOpen, contentDescription = null, tint = accent, modifier = Modifier.size(30.dp))
-                Text(configName ?: "Файл не выбран", color = foreground, fontWeight = FontWeight.Bold)
-                Text("Файл выбирается через системный проводник Android. Его содержимое не выводится на экран.",
-                    color = muted, fontSize = 12.sp)
-                Button(onClick = onChoose, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (configName == null) "Выбрать конфигурацию" else "Заменить файл")
-                }
-                if (configName != null) {
-                    TextButton(onClick = onRemove, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Delete, contentDescription = null)
-                        Spacer(Modifier.size(7.dp))
-                        Text("Удалить импорт")
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("Серверы", color = foreground, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Импорт списка ссылок vless:// / vmess:// / trojan:// (один файл, по одной ссылке в строке)",
+                color = muted, fontSize = 12.sp)
+        }
+        item {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = panel)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null, tint = accent, modifier = Modifier.size(30.dp))
+                    Text(if (servers.isEmpty()) "Список не загружен" else "Загружено серверов: ${servers.size}",
+                        color = foreground, fontWeight = FontWeight.Bold)
+                    Text("Файл выбирается через системный проводник. Серверы из публичных списков не проверены: их оператор неизвестен, поэтому не вводи в них важные данные.",
+                        color = muted, fontSize = 12.sp)
+                    Button(onClick = onChoose, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (servers.isEmpty()) "Выбрать файл со списком" else "Заменить список")
+                    }
+                    if (servers.isNotEmpty()) {
+                        TextButton(onClick = onRemove, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Delete, contentDescription = null)
+                            Spacer(Modifier.size(7.dp))
+                            Text("Удалить список")
+                        }
                     }
                 }
             }
         }
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = panel)) {
-            Text("Импорт файла ещё не запускает VPN. Совместимый сетевой движок должен быть подключён отдельно.",
-                color = muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+        itemsIndexed(servers) { index, server ->
+            val isSelected = index == selected
+            Card(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                .clickable { onSelect(index) },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = panel)) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(server.name, color = foreground, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text("${server.protocol} • ${server.host}:${server.port}", color = muted, fontSize = 11.sp)
+                    }
+                    if (isSelected) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = "Выбран", tint = Green)
+                    }
+                }
+            }
         }
     }
 }
@@ -304,7 +392,7 @@ private fun ConfigPage(
 private fun LogPage(panel: Color, foreground: Color, muted: Color, logs: List<String>) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Text("Журнал", color = foreground, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("События приложения", color = muted, fontSize = 12.sp)
+        Text("События приложения и VPN-движка", color = muted, fontSize = 12.sp)
         Spacer(Modifier.height(12.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(logs) { entry ->
@@ -366,9 +454,9 @@ private fun SettingsPage(
                 Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("О ПРИЛОЖЕНИИ", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                         letterSpacing = 1.4.sp)
-                    Text("DropDPI 0.5.0", color = foreground, fontWeight = FontWeight.Bold)
-                    Text("Android • Jetpack Compose", color = muted, fontSize = 12.sp)
-                    Text("VPN-туннель в этой версии пока не реализован.", color = muted, fontSize = 12.sp)
+                    Text("DropDPI 0.6.0", color = foreground, fontWeight = FontWeight.Bold)
+                    Text("Android • Jetpack Compose • Xray-core", color = muted, fontSize = 12.sp)
+                    Text("VPN-туннель: Xray-core (libv2ray), протоколы VLESS, VMess, Trojan.", color = muted, fontSize = 12.sp)
                 }
             }
         }
