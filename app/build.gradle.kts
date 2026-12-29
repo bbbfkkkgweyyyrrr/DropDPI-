@@ -32,7 +32,7 @@ dependencies {
 
     // Xray core (VLESS/VMess/Trojan/Reality) via AndroidLibXrayLite (gomobile AAR).
     // The AAR is not committed: CI downloads it into app/libs (see .github/workflows).
-    implementation(files("libs/libv2ray.aar"))
+    implementation(mapOf("name" to "libv2ray", "ext" to "aar"))
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
 
