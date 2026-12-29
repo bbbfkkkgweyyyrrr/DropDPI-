@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   verify:
@@ -28,46 +27,7 @@ jobs:
           curl -fL --retry 3 -o app/libs/libv2ray.aar \
             https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.22/libv2ray.aar
       - name: Assemble debug APK
-        run: |
-          set +o pipefail
-          gradle :app:assembleDebug --stacktrace > build.log 2>&1
-          rc=$?
-          {
-            echo "## Build errors"
-            echo '```'
-            grep -E "^e: |What went wrong|Could not |error:|FAILURE|Caused by" -A2 build.log | head -150
-            echo '```'
-            echo "## Log tail"
-            echo '```'
-            tail -120 build.log
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ $rc -ne 0 ]; then
-            # Logs and artifacts are not reachable from outside; annotations are.
-            grep -v '^\s*$' build.log | tail -150 | head -60 | while IFS= read -r line; do
-              echo "::error title=gradle::${line//%/%25}"
-            done
-          fi
-          exit $rc
-      - name: Post build errors to the pull request
-        if: failure() && github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          {
-            echo "CI build errors (debug):"
-            echo '```'
-            grep -E "^e: |What went wrong|Could not|error:|FAILED|Caused by|Exception" -A2 build.log | head -80
-            echo '```'
-          } > errors.md
-          gh pr comment "${{ github.event.pull_request.number }}" --body-file errors.md || true
-      - name: Upload build log on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: build.log
-          if-no-files-found: ignore
+        run: gradle :app:assembleDebug
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
