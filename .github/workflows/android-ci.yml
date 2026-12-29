@@ -21,6 +21,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Fetch Xray core AAR (AndroidLibXrayLite v26.12.22)
+        run: |
+          mkdir -p app/libs
+          curl -fL --retry 3 -o app/libs/libv2ray.aar \
+            https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.22/libv2ray.aar
       - name: Assemble debug APK
         run: gradle :app:assembleDebug
       - name: Upload debug APK

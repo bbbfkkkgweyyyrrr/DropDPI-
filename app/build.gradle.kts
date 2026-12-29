@@ -10,14 +10,14 @@ android {
         applicationId = "app.dropdpi"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 7
+        versionName = "0.7.0"
     }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-        // Required by the WireGuard tunnel library (uses Java 8 APIs).
+        // Java 8+ APIs used by the Xray/gomobile bindings on older Android.
         coreLibraryDesugaringEnabled = true
     }
     kotlinOptions { jvmTarget = "17" }
@@ -30,9 +30,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // Real VPN engine: official WireGuard userspace tunnel (bundles the native
-    // Go backend, no NDK/build required). GPL/Apache/MIT components inside.
-    implementation("com.wireguard.android:tunnel:1.0.20250531")
+    // Xray core (VLESS/VMess/Trojan/Reality) via AndroidLibXrayLite (gomobile AAR).
+    // The AAR is not committed: CI downloads it into app/libs (see .github/workflows).
+    implementation(files("libs/libv2ray.aar"))
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
 

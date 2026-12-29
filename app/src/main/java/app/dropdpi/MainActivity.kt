@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -23,9 +22,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FolderOpen
@@ -66,9 +68,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.wireguard.config.Config
-import java.io.ByteArrayInputStream
-import java.nio.charset.StandardCharsets
 
 private val DropRed = Color(0xFFFF4057)
 private val DarkBackground = Color(0xFF090A0E)
@@ -98,9 +97,9 @@ private fun DropDpiApp() {
     var darkTheme by remember { mutableStateOf(prefs.getBoolean("dark_mode", true)) }
     var dynamicColor by remember { mutableStateOf(prefs.getBoolean("dynamic_color", true)) }
     var accentIndex by remember { mutableIntStateOf(prefs.getInt("accent", 0).coerceIn(0, 3)) }
-    var configName by remember {
-        mutableStateOf(prefs.getString("config_name", null))
-    }
+    var servers by remember { mutableStateOf(ServerStore.load(context)) }
+    var selectedServer by remember { mutableIntStateOf(ServerStore.selectedIndex(context)) }
+    val configName = servers.getOrNull(selectedServer)?.name
     var vpnStatus by remember { mutableStateOf(TunnelManager.status) }
     val logs = remember { mutableStateListOf("DropDPI запущен", "VPN-движок готов к работе") }
 
@@ -111,14 +110,13 @@ private fun DropDpiApp() {
     val foreground = if (darkTheme) Color.White else Color(0xFF171923)
     val muted = if (darkTheme) Color(0xFF9A9EAA) else Color(0xFF686D79)
 
-    // Live status straight from TunnelManager (backed by the WireGuard engine).
+    // Live status straight from TunnelManager (reported by DropDpiVpnService).
     DisposableEffect(Unit) {
         val listener: (TunnelManager.Status) -> Unit = { s ->
             if (s.message != vpnStatus.message) logs.add(0, s.message)
             vpnStatus = s
         }
         TunnelManager.addListener(listener)
-        Thread { TunnelManager.refresh(context) }.start()
         onDispose { TunnelManager.removeListener(listener) }
     }
 
@@ -127,21 +125,17 @@ private fun DropDpiApp() {
     ) { uri: Uri? ->
         if (uri != null) {
             runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-                val name = queryName(context, uri) ?: "VPN-конфигурация"
                 val text = context.contentResolver.openInputStream(uri)
                     ?.bufferedReader()?.use { it.readText() }
                     ?: throw IllegalStateException("Не удалось прочитать файл")
-                // Validate as a WireGuard configuration before storing it.
-                Config.parse(ByteArrayInputStream(text.toByteArray(StandardCharsets.UTF_8)))
-                VpnConfigStore.saveRaw(context, text)
-                configName = name
-                prefs.edit().putString("config_name", name).apply()
-                logs.add(0, "Импортирован и проверен: $name")
+                val parsed = ServerParser.parseList(text)
+                check(parsed.isNotEmpty()) { "в файле нет поддерживаемых ссылок vless://, vmess:// или trojan://" }
+                ServerStore.saveText(context, text)
+                servers = parsed
+                selectedServer = 0
+                logs.add(0, "Импортировано серверов: ${parsed.size}")
             }.onFailure {
-                logs.add(0, "Ошибка конфигурации: ${it.message}")
+                logs.add(0, "Ошибка импорта: ${it.message}")
             }
         }
     }
@@ -157,8 +151,8 @@ private fun DropDpiApp() {
     }
 
     fun connect() {
-        if (!VpnConfigStore.hasConfig(context)) {
-            logs.add(0, "Сначала импортируй .conf во вкладке «Конфиг»")
+        if (servers.isEmpty()) {
+            logs.add(0, "Сначала импортируй список серверов во вкладке «Конфиг»")
             return
         }
         val consent = TunnelManager.needsConsent(context)
@@ -170,7 +164,7 @@ private fun DropDpiApp() {
     }
 
     fun disconnect() {
-        Thread { TunnelManager.disconnect(context) }.start()
+        TunnelManager.disconnect(context)
     }
 
     val baseScheme = when {
@@ -225,14 +219,17 @@ private fun DropDpiApp() {
                         onConnect = { connect() },
                         onDisconnect = { disconnect() }
                     )
-                    AppTab.CONFIG -> ConfigPage(panel, foreground, muted, accent, configName,
-                        hasConfig = VpnConfigStore.hasConfig(context),
+                    AppTab.CONFIG -> ConfigPage(panel, foreground, muted, accent, servers, selectedServer,
                         onChoose = { chooser.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) },
+                        onSelect = { index ->
+                            selectedServer = index
+                            ServerStore.select(context, index)
+                        },
                         onRemove = {
-                            configName = null
-                            VpnConfigStore.clear(context)
-                            prefs.edit().remove("config_name").apply()
-                            logs.add(0, "Конфигурация удалена")
+                            ServerStore.clear(context)
+                            servers = emptyList()
+                            selectedServer = 0
+                            logs.add(0, "Список серверов удалён")
                         })
                     AppTab.LOG -> LogPage(panel, foreground, muted, logs)
                     AppTab.SETTINGS -> SettingsPage(
@@ -257,14 +254,7 @@ private fun DropDpiApp() {
 }
 
 private fun startTunnel(context: Context) {
-    val raw = VpnConfigStore.loadRaw(context) ?: return
-    Thread { TunnelManager.connect(context, raw) }.start()
-}
-
-private fun queryName(context: Context, uri: Uri): String? {
-    return context.contentResolver.query(
-        uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
-    )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+    TunnelManager.connect(context)
 }
 
 @androidx.compose.runtime.Composable
@@ -334,10 +324,10 @@ private fun HomePage(
         item { InfoCard(panel, foreground, muted, "АКТИВНЫЙ ПРОФИЛЬ",
             configName ?: "Файл не выбран", "Импортируй конфигурацию во вкладке «Конфиг».") }
         item { InfoCard(panel, foreground, muted, "СЕТЕВОЙ МОДУЛЬ",
-            if (connected) "Подключён (WireGuard)" else "Готов",
-            "Зашифрованный туннель. Без TLS-отпечатка, поэтому устойчив к DPI-блокировкам.") }
+            if (connected) "Подключён (Xray)" else "Готов",
+            "Прокси-туннель VLESS/VMess/Trojan поверх TLS или Reality. Маскировка зависит от сервера.") }
         item {
-            Text("DropDPI использует реальный VPN-движок WireGuard. Нужен свой сервер вне зоны блокировок.",
+            Text("Туннель: Xray-core через Android VpnService. Выбери сервер во вкладке «Конфиг» и подключайся.",
                 color = muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
         }
     }
@@ -346,43 +336,52 @@ private fun HomePage(
 @androidx.compose.runtime.Composable
 private fun ConfigPage(
     panel: Color, foreground: Color, muted: Color, accent: Color,
-    configName: String?, hasConfig: Boolean,
-    onChoose: () -> Unit, onRemove: () -> Unit
+    servers: List<ProxyServer>, selected: Int,
+    onChoose: () -> Unit, onSelect: (Int) -> Unit, onRemove: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("VPN-конфигурация", color = foreground, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Импорт локального файла WireGuard .conf", color = muted, fontSize = 12.sp)
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = panel)) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Default.FolderOpen, contentDescription = null, tint = accent, modifier = Modifier.size(30.dp))
-                Text(configName ?: "Файл не выбран", color = foreground, fontWeight = FontWeight.Bold)
-                Text("Файл выбирается через системный проводник Android. При импорте конфигурация проверяется и сохраняется локально.",
-                    color = muted, fontSize = 12.sp)
-                Button(onClick = onChoose, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (configName == null) "Выбрать конфигурацию" else "Заменить файл")
-                }
-                if (configName != null) {
-                    TextButton(onClick = onRemove, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Delete, contentDescription = null)
-                        Spacer(Modifier.size(7.dp))
-                        Text("Удалить импорт")
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("Серверы", color = foreground, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Импорт списка ссылок vless:// / vmess:// / trojan:// (один файл, по одной ссылке в строке)",
+                color = muted, fontSize = 12.sp)
+        }
+        item {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = panel)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null, tint = accent, modifier = Modifier.size(30.dp))
+                    Text(if (servers.isEmpty()) "Список не загружен" else "Загружено серверов: ${servers.size}",
+                        color = foreground, fontWeight = FontWeight.Bold)
+                    Text("Файл выбирается через системный проводник. Серверы из публичных списков не проверены: их оператор неизвестен, поэтому не вводи в них важные данные.",
+                        color = muted, fontSize = 12.sp)
+                    Button(onClick = onChoose, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (servers.isEmpty()) "Выбрать файл со списком" else "Заменить список")
+                    }
+                    if (servers.isNotEmpty()) {
+                        TextButton(onClick = onRemove, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Delete, contentDescription = null)
+                            Spacer(Modifier.size(7.dp))
+                            Text("Удалить список")
+                        }
                     }
                 }
             }
         }
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = panel)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Формат .conf", color = foreground, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text("PrivateKey, Address и Peer с PublicKey/Endpoint/AllowedIPs = 0.0.0.0/0. " +
-                    "Используй нестандартный UDP-порт (например, 443 или случайный высокий) — " +
-                    "это помогает обойти блокировки YouTube и Telegram.",
-                    color = muted, fontSize = 12.sp)
-                if (hasConfig) {
-                    Text("Конфигурация загружена и готова к подключению.",
-                        color = Green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        itemsIndexed(servers) { index, server ->
+            val isSelected = index == selected
+            Card(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                .clickable { onSelect(index) },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = panel)) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(server.name, color = foreground, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text("${server.protocol} • ${server.host}:${server.port}", color = muted, fontSize = 11.sp)
+                    }
+                    if (isSelected) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = "Выбран", tint = Green)
+                    }
                 }
             }
         }
@@ -456,8 +455,8 @@ private fun SettingsPage(
                     Text("О ПРИЛОЖЕНИИ", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                         letterSpacing = 1.4.sp)
                     Text("DropDPI 0.6.0", color = foreground, fontWeight = FontWeight.Bold)
-                    Text("Android • Jetpack Compose • WireGuard", color = muted, fontSize = 12.sp)
-                    Text("VPN-туннель реализован через движок WireGuard (GoBackend).", color = muted, fontSize = 12.sp)
+                    Text("Android • Jetpack Compose • Xray-core", color = muted, fontSize = 12.sp)
+                    Text("VPN-туннель: Xray-core (libv2ray), протоколы VLESS, VMess, Trojan.", color = muted, fontSize = 12.sp)
                 }
             }
         }

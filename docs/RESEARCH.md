@@ -10,11 +10,12 @@
 
 ## VPN status
 
-The app integrates the official WireGuard userspace tunnel (`com.wireguard.android:tunnel:1.0.20250531`, Apache-2.0, native Go backend bundled per ABI, no NDK needed in this project). `TunnelManager` wraps `GoBackend`; the UI reports CONNECTED only after `setState(UP)` returns successfully. Traffic-level verification (handshake, throughput) is not implemented yet.
+The app runs Xray-core through `libv2ray` (AndroidLibXrayLite v26.12.22, gomobile AAR, downloaded by CI). `DropDpiVpnService` creates the TUN interface, passes its fd to `CoreController.startLoop`, and reports CONNECTED only after that call returns. Traffic-level verification is not implemented yet.
 
 Reference sources:
 - Android VpnService API: https://developer.android.com/reference/android/net/VpnService
-- WireGuard Android (library source): https://github.com/WireGuard/wireguard-android
+- Xray-core TUN inbound (proxy/tun/README.md): https://github.com/XTLS/Xray-core
+- AndroidLibXrayLite (gomobile API: NewCoreController, StartLoop(config, tunFd), StopLoop): https://github.com/2dust/AndroidLibXrayLite
 - AmneziaWG Android (possible future DPI-hardened variant): https://github.com/amnezia-vpn/amneziawg-android
 
 Before integrating a VPN transport, verify its current source, build requirements, license, supported protocol parameters and ABI coverage. Keep the system VPN consent flow, foreground-service requirements, lifecycle recovery, DNS routing, error reporting and device testing explicit.
