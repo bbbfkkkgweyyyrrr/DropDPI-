@@ -43,12 +43,20 @@ object TunnelManager {
     fun needsConsent(context: Context): Intent? = VpnService.prepare(context)
 
     fun connect(context: Context) {
-        ContextCompat.startForegroundService(context, Intent(context, DropDpiVpnService::class.java))
+        try {
+            ContextCompat.startForegroundService(context, Intent(context, DropDpiVpnService::class.java))
+        } catch (t: Throwable) {
+            publish(State.ERROR, "Не удалось запустить службу VPN: ${t.javaClass.simpleName}: ${t.message ?: ""}")
+        }
     }
 
     fun disconnect(context: Context) {
-        context.startService(
-            Intent(context, DropDpiVpnService::class.java).setAction(DropDpiVpnService.ACTION_STOP)
-        )
+        try {
+            context.startService(
+                Intent(context, DropDpiVpnService::class.java).setAction(DropDpiVpnService.ACTION_STOP)
+            )
+        } catch (t: Throwable) {
+            publish(State.ERROR, "Не удалось остановить службу VPN: ${t.javaClass.simpleName}: ${t.message ?: ""}")
+        }
     }
 }

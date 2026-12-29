@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   verify:
@@ -26,6 +27,24 @@ jobs:
           mkdir -p app/libs
           curl -fL --retry 3 -o app/libs/libv2ray.aar \
             https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.22/libv2ray.aar
+      - name: Inspect Xray AAR (diagnostics for PR)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### libv2ray.aar contents (native ABIs)"
+            echo '```'
+            unzip -l app/libs/libv2ray.aar | grep -E "\.so|classes.jar|AndroidManifest" || true
+            echo '```'
+            mkdir -p /tmp/aar && unzip -o -q app/libs/libv2ray.aar classes.jar -d /tmp/aar
+            echo "### javap (public API used by the app)"
+            echo '```'
+            javap -cp /tmp/aar/classes.jar libv2ray.Libv2ray libv2ray.CoreController libv2ray.CoreCallbackHandler || true
+            echo '```'
+          } > aar-report.md
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file aar-report.md || true
       - name: Assemble debug APK
         run: gradle :app:assembleDebug
       - name: Upload debug APK
