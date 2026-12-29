@@ -10,12 +10,12 @@
 
 ## VPN status
 
-The app does not currently implement a network tunnel or a VPN engine. Configuration import only persists the selected document URI and display name. It must not be described as a successful connection.
+The app integrates the official WireGuard userspace tunnel (`com.wireguard.android:tunnel:1.0.20250531`, Apache-2.0, native Go backend bundled per ABI, no NDK needed in this project). `TunnelManager` wraps `GoBackend`; the UI reports CONNECTED only after `setState(UP)` returns successfully. Traffic-level verification (handshake, throughput) is not implemented yet.
 
-## Architecture references
-
+Reference sources:
 - Android VpnService API: https://developer.android.com/reference/android/net/VpnService
-- AmneziaWG Android: https://github.com/amnezia-vpn/amneziawg-android
+- WireGuard Android (library source): https://github.com/WireGuard/wireguard-android
+- AmneziaWG Android (possible future DPI-hardened variant): https://github.com/amnezia-vpn/amneziawg-android
 
 Before integrating a VPN transport, verify its current source, build requirements, license, supported protocol parameters and ABI coverage. Keep the system VPN consent flow, foreground-service requirements, lifecycle recovery, DNS routing, error reporting and device testing explicit.
 

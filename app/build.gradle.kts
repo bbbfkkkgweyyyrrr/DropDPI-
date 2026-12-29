@@ -10,13 +10,15 @@ android {
         applicationId = "app.dropdpi"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
     }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // Required by the WireGuard tunnel library (uses Java 8 APIs).
+        coreLibraryDesugaringEnabled = true
     }
     kotlinOptions { jvmTarget = "17" }
 }
@@ -27,5 +29,12 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+
+    // Real VPN engine: official WireGuard userspace tunnel (bundles the native
+    // Go backend, no NDK/build required). GPL/Apache/MIT components inside.
+    implementation("com.wireguard.android:tunnel:1.0.20250531")
+
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
