@@ -27,7 +27,28 @@ jobs:
           curl -fL --retry 3 -o app/libs/libv2ray.aar \
             https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.22/libv2ray.aar
       - name: Assemble debug APK
-        run: gradle :app:assembleDebug
+        run: |
+          set +o pipefail
+          gradle :app:assembleDebug --stacktrace > build.log 2>&1
+          rc=$?
+          {
+            echo "## Build errors"
+            echo '```'
+            grep -E "^e: |What went wrong|Could not |error:|FAILURE|Caused by" -A2 build.log | head -150
+            echo '```'
+            echo "## Log tail"
+            echo '```'
+            tail -120 build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
