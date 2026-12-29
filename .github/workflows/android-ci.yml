@@ -41,6 +41,12 @@ jobs:
             tail -120 build.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ $rc -ne 0 ]; then
+            # Logs and artifacts are not reachable from outside; annotations are.
+            grep -v '^\s*$' build.log | tail -150 | head -60 | while IFS= read -r line; do
+              echo "::error title=gradle::${line//%/%25}"
+            done
+          fi
           exit $rc
       - name: Upload build log on failure
         if: failure()
